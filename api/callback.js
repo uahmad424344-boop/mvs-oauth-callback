@@ -1,49 +1,56 @@
-export default async function handler(req, res) {
-    const { code, state, error } = req.query;
+const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
 
-    if (error) {
-        return res.status(400).send(`<h1>Authorization Failed</h1><p>${error}</p>`);
+module.exports = async function handler(req, res) {
+  const { code, state, error } = req.query;
+  res.setHeader("Cache-Control", "no-store");
+
+  if (error || !code) {
+    res.status(400).setHeader("Content-Type", "text/html");
+    return res.send(`<h1>Authorization Failed</h1><p>${error || "No code provided"}</p>`);
+  }
+
+  const clientId = process.env.DISCORD_CLIENT_ID;
+  const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+  const redirectUri = process.env.DISCORD_REDIRECT_URI;
+  const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
+
+  try {
+    const tokenRes = await fetch(DISCORD_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: "authorization_code",
+        code: Array.isArray(code) ? code[0] : code,
+        redirect_uri: redirectUri
+      })
+    });
+
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      res.status(400).setHeader("Content-Type", "text/html");
+      return res.send(`<h1>Token Exchange Failed</h1><p>${JSON.stringify(tokenData)}</p>`);
     }
 
-    if (!code) {
-        return res.status(400).send("<h1>No code provided</h1>");
-    }
+    // Token ko Discord Webhook par bhejo (bot is channel ko poll karega)
+    await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: "OAuth2 Callback",
+        content: JSON.stringify({
+          state: Array.isArray(state) ? state[0] : state,
+          access_token: tokenData.access_token,
+          refresh_token: tokenData.refresh_token || null,
+          expires_in: tokenData.expires_in || 604800
+        })
+      })
+    });
 
-    const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
-    const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
-    const REDIRECT_URI = process.env.DISCORD_REDIRECT_URI; // https://your-project.vercel.app/callback
-
-    try {
-        const tokenRes = await fetch("https://discord.com/api/v10/oauth2/token", {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({
-                client_id: CLIENT_ID,
-                client_secret: CLIENT_SECRET,
-                grant_type: "authorization_code",
-                code,
-                redirect_uri: REDIRECT_URI
-            })
-        });
-
-        const tokenData = await tokenRes.json();
-
-        if (!tokenRes.ok) {
-            return res.status(500).send(`<h1>Token Exchange Failed</h1><pre>${JSON.stringify(tokenData)}</pre>`);
-        }
-
-        // Yahan tum tokenData.access_token, refresh_token, aur state (Discord user ID)
-        // apne main bot ke database/webhook par bhej sakte ho.
-
-        return res.status(200).send(`
-            <html>
-                <body style="background:#1e1f22;color:#fff;font-family:sans-serif;text-align:center;padding-top:50px;">
-                    <h1 style="color:#57F287;">✅ Authorized Successfully!</h1>
-                    <p>You can now close this tab and return to Discord.</p>
-                </body>
-            </html>
-        `);
-    } catch (err) {
-        return res.status(500).send(`<h1>Server Error</h1><pre>${err.message}</pre>`);
-    }
-}
+    res.status(200).setHeader("Content-Type", "text/html");
+    return res.send(`<h1 style="color:green;">✅ Authorized Successfully!</h1><p>Return to Discord.</p>`);
+  } catch (err) {
+    res.status(500).send(`<h1>Server Error</h1><p>${err.message}</p>`);
+  }
+};
