@@ -1,6 +1,8 @@
 {
   "version": 2,
   "rewrites": [
-    { "source": "/callback", "destination": "/api/callback" }
+    { "source": "/", "destination": "/api/landing" },
+    { "source": "/callback", "destination": "/api/callback" },
+    { "source": "/banner.gif", "destination": "/public/banner.gif" }
   ]
 }
