@@ -1,5 +1,5 @@
-const DISCORD_INVITE = "https://discord.gg/minevault"; // Apna invite link yahan daalo
-const GIF_URL = "https://mvs-oauth-callback.vercel.app/banner.gif"; // Ya local /banner.gif
+const DISCORD_INVITE = "https://discord.com/invite/minevault-studio-1490200123874218119";
+const GIF_URL = "https://mvs-oauth-callback.vercel.app/banner.gif";
 
 module.exports = function handler(req, res) {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
